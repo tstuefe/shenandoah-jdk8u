@@ -214,6 +214,9 @@
           "reserve/waste is incorrect, at the risk that application "       \
           "runs out of memory too early.")                                  \
                                                                             \
+  experimental(bool, ShenandoahSuspendibleWorkers, true,                    \
+          "Suspend concurrent GC worker threads at safepoints")             \
+                                                                            \
   experimental(bool, ShenandoahPacing, true,                                \
           "Pace application allocations to give GC chance to start "        \
           "and complete before allocation failure is reached.")             \

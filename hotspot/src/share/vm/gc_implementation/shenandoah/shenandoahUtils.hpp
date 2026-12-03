@@ -27,6 +27,7 @@
 #include "runtime/vmThread.hpp"
 #include "gc_interface/gcCause.hpp"
 #include "gc_implementation/shared/isGCActiveMark.hpp"
+#include "gc_implementation/shared/suspendibleThreadSet.hpp"
 #include "gc_implementation/shared/vmGCOperations.hpp"
 #include "memory/allocation.hpp"
 #include "gc_implementation/shenandoah/shenandoahPhaseTimings.hpp"
@@ -144,6 +145,38 @@ class ShenandoahParallelWorkerSession : public ShenandoahWorkerSession {
 public:
   ShenandoahParallelWorkerSession(uint worker_id) : ShenandoahWorkerSession(worker_id) { }
   ~ShenandoahParallelWorkerSession();
+};
+
+// JDK8: In JDK11, these wrappers use SuspendibleThread(Joiner|Leaver), which have a way to turn
+// them off. In JDK8, we lack the ability to switch SuspendibleThreadJoiner off, and we have no
+// SuspendibleThreadLeaver at all.
+// We just rewrite these wrappers in here, they are simple enough and we avoid touching shared
+// classes beyond Shenandoahgc.
+class ShenandoahSuspendibleThreadSetJoiner : public StackObj {
+  bool _active;
+public:
+  ShenandoahSuspendibleThreadSetJoiner(bool active = true) : _active(active) {
+    if (_active) SuspendibleThreadSet::join();
+  }
+  ~ShenandoahSuspendibleThreadSetJoiner() {
+    if (_active) SuspendibleThreadSet::leave();
+  }
+  bool should_yield() const { return _active && SuspendibleThreadSet::should_yield(); }
+  void yield()              { if (_active) SuspendibleThreadSet::yield(); }
+};
+
+// This class is a RAII to temporary leave a SuspendibleThreadSet (inverse of Joiner), used around blocking
+// operations.
+// JDK8-specific: See comment above.
+class ShenandoahSuspendibleThreadSetLeaver : public StackObj {
+  bool _active;
+public:
+  ShenandoahSuspendibleThreadSetLeaver(bool active = true) : _active(active) {
+    if (_active) SuspendibleThreadSet::leave();
+  }
+  ~ShenandoahSuspendibleThreadSetLeaver() {
+    if (_active) SuspendibleThreadSet::join();
+  }
 };
 
 class ShenandoahUtils {
