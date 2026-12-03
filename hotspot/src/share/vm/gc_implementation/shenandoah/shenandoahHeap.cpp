@@ -907,6 +907,7 @@ public:
     ShenandoahEvacOOMScope oom_evac_scope;
     if (_concurrent) {
       ShenandoahConcurrentWorkerSession worker_session(worker_id);
+      ShenandoahSuspendibleThreadSetJoiner stsj(ShenandoahSuspendibleWorkers);
       do_work();
     } else {
       ShenandoahParallelWorkerSession worker_session(worker_id);
@@ -926,6 +927,9 @@ private:
         _sh->pacer()->report_evac(r->used() >> LogHeapWordSize);
       }
 
+      if (_concurrent && ShenandoahSuspendibleWorkers && SuspendibleThreadSet::should_yield()) {
+        SuspendibleThreadSet::yield();
+      }
       if (_sh->cancelled_gc()) {
         break;
       }
@@ -2126,6 +2130,7 @@ public:
 
   void work(uint worker_id) {
     ShenandoahConcurrentWorkerSession worker_session(worker_id);
+    ShenandoahSuspendibleThreadSetJoiner stsj(ShenandoahSuspendibleWorkers);
     ShenandoahUpdateHeapRefsClosure cl;
     ShenandoahHeapRegion* r = _regions->next();
     ShenandoahMarkingContext* const ctx = _heap->complete_marking_context();
@@ -2137,6 +2142,9 @@ public:
       }
       if (ShenandoahPacing) {
         _heap->pacer()->report_updaterefs(pointer_delta(update_watermark, r->bottom()));
+      }
+      if (stsj.should_yield()) {
+        stsj.yield();
       }
       if (_heap->cancelled_gc()) {
         return;
